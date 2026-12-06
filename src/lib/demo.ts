@@ -1,5 +1,12 @@
 // Demo backend: same behaviour as the Supabase one, stored in localStorage.
-import type { Attendee, Booking, GymClass, MemberRow, Profile } from "./types";
+import type {
+  Attendee,
+  Booking,
+  Branding,
+  GymClass,
+  MemberRow,
+  Profile,
+} from "./types";
 import { PLANS } from "./types";
 
 type Db = {
@@ -7,6 +14,7 @@ type Db = {
   classes: Omit<GymClass, "booked_count">[];
   bookings: Booking[];
   session: string | null;
+  branding?: Branding;
 };
 const KEY = "forge-demo-db-v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -243,5 +251,23 @@ export const demo = {
       b.checked_in = !b.checked_in;
       save(d);
     }
+  },
+  async getBranding(): Promise<Branding> {
+    const d = load();
+    return d.branding ?? { logo_url: null, og_url: null };
+  },
+  async setBranding(patch: Partial<Branding>) {
+    const d = load();
+    d.branding = { ...(d.branding ?? { logo_url: null, og_url: null }), ...patch };
+    save(d);
+  },
+  async uploadBrand(kind: "logo" | "og", blob: Blob): Promise<string> {
+    // Demo mode keeps the image inline in localStorage; there is no storage bucket to upload to.
+    return await new Promise<string>((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.onerror = () => rej(new Error("Could not read that image."));
+      r.readAsDataURL(blob);
+    });
   },
 };

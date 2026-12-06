@@ -15,8 +15,7 @@ export default function Login() {
   const { refresh } = useAuth();
   const router = useRouter();
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("mode") === "signup")
-      setMode("signup");
+    if (new URLSearchParams(location.search).get("mode") === "signup") setMode("signup");
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -41,12 +40,14 @@ export default function Login() {
     }
     setBusy(false);
   }
-  const quick = async (em: string, pw: string) => {
+
+  const quick = async (em: string, pw: string, go: string) => {
     setBusy(true);
+    setErr("");
     try {
       await api.signIn(em, pw);
       await refresh();
-      router.push("/schedule");
+      router.push(go);
     } catch (x) {
       setErr((x as Error).message);
     }
@@ -55,18 +56,10 @@ export default function Login() {
 
   return (
     <div className="mx-auto max-w-md px-6 py-16">
-      <h1 className="display text-6xl">
-        {mode === "signin" ? "Sign in" : "Join"}
-      </h1>
+      <h1 className="display text-6xl">{mode === "signin" ? "Sign in" : "Join"}</h1>
       <form onSubmit={submit} className="mt-8 space-y-3">
         {mode === "signup" && (
-          <input
-            className="field"
-            placeholder="Full name"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
+          <input className="field" placeholder="Full name" required value={name} onChange={(e) => setName(e.target.value)} />
         )}
         <input
           className="field"
@@ -101,23 +94,32 @@ export default function Login() {
       >
         {mode === "signin" ? "No account? Join" : "Have an account? Sign in"}
       </button>
+
       {!process.env.NEXT_PUBLIC_SUPABASE_URL && (
-        <div className="mt-10 rounded-2xl border border-line bg-card p-4 text-sm">
-          <p className="text-muted">Demo accounts</p>
-          <div className="mt-3 flex gap-2">
+        <div className="mt-10 rounded-2xl border border-brand/50 bg-brand/10 p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[.25em] text-brand">Demo mode</p>
+          <p className="mt-2 text-sm text-white/80">One click, no sign-up. This is the account with the admin dashboard.</p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
             <button
-              className="btn btn-ghost"
-              onClick={() => quick("member@forge.demo", "member123")}
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => quick("admin@forge.demo", "admin123", "/admin")}
             >
-              Try as member
+              Enter as admin
             </button>
             <button
               className="btn btn-ghost"
-              onClick={() => quick("admin@forge.demo", "admin123")}
+              disabled={busy}
+              onClick={() => quick("member@forge.demo", "member123", "/schedule")}
             >
-              Try as admin
+              Enter as member
             </button>
           </div>
+          <p className="mt-3 text-xs leading-relaxed text-muted">
+            admin@forge.demo / admin123
+            <br />
+            member@forge.demo / member123
+          </p>
         </div>
       )}
     </div>

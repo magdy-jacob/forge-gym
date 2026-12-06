@@ -39,6 +39,7 @@ export type Attendee = {
   checked_in: boolean;
 };
 export type MemberRow = Profile & { active_bookings: number };
+export type Branding = { logo_url: string | null; og_url: string | null };
 
 export const PLANS: Plan[] = [
   {

@@ -130,6 +130,29 @@ end $$;
 revoke all on function public.book_class, public.cancel_booking, public.set_my_plan, public.toggle_checkin from public, anon;
 grant execute on function public.book_class, public.cancel_booking, public.set_my_plan, public.toggle_checkin to authenticated;
 
+-- Brand artwork: the logo (tab icon) and the share image, uploaded from the admin page.
+create table if not exists public.branding (
+  id int primary key default 1 check (id = 1),
+  logo_url text,
+  og_url text,
+  updated_at timestamptz not null default now()
+);
+insert into public.branding (id) values (1) on conflict (id) do nothing;
+alter table public.branding enable row level security;
+create policy branding_read on public.branding for select using (true);
+create policy branding_admin_write on public.branding for update using (public.is_admin()) with check (public.is_admin());
+grant select on public.branding to anon, authenticated;
+grant update (logo_url, og_url, updated_at) on public.branding to authenticated;
+revoke insert, update, delete on public.branding from anon, authenticated;
+
+-- Public bucket for those two images. Anyone can read them (they are on the public site),
+-- only admins can replace them.
+insert into storage.buckets (id, name, public) values ('brand', 'brand', true) on conflict (id) do nothing;
+create policy brand_public_read on storage.objects for select using (bucket_id = 'brand');
+create policy brand_admin_insert on storage.objects for insert to authenticated with check (bucket_id = 'brand' and public.is_admin());
+create policy brand_admin_update on storage.objects for update to authenticated using (bucket_id = 'brand' and public.is_admin()) with check (bucket_id = 'brand' and public.is_admin());
+create policy brand_admin_delete on storage.objects for delete to authenticated using (bucket_id = 'brand' and public.is_admin());
+
 -- Privilege boundary: no client can write role, email or plan_id. Only full_name is
 -- writable from the app; everything else moves through the functions above or the SQL editor.
 revoke insert, update, delete on public.profiles from anon, authenticated;
