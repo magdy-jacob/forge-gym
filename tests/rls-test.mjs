@@ -292,6 +292,128 @@ check(
   !first.error && !!second.error && !third.error,
 );
 
+// 6. brand artwork: logo and share image. Anyone may read them, only an admin may write.
+const beforeBrand = (
+  await mk().from("branding").select("logo_url, og_url").eq("id", 1).single()
+).data;
+const blocked = (r) => !!r.error || (r.data ?? []).length === 0;
+check(
+  "anonymous cannot update the brand row",
+  blocked(
+    await anonC
+      .from("branding")
+      .update({ logo_url: "x" })
+      .eq("id", 1)
+      .select(),
+  ),
+);
+check(
+  "member cannot update the brand row",
+  blocked(
+    await other.c
+      .from("branding")
+      .update({ og_url: "x" })
+      .eq("id", 1)
+      .select(),
+  ),
+);
+check(
+  "member cannot insert a brand row",
+  !!(await other.c.from("branding").insert({ id: 2, logo_url: "x" })).error,
+);
+check(
+  "anonymous cannot insert a brand row",
+  !!(await anonC.from("branding").insert({ id: 3, logo_url: "x" })).error,
+);
+check(
+  "brand row unchanged by those attempts",
+  JSON.stringify(
+    (
+      await mk()
+        .from("branding")
+        .select("logo_url, og_url")
+        .eq("id", 1)
+        .single()
+    ).data,
+  ) === JSON.stringify(beforeBrand),
+);
+
+const png = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea735d1e00000000049454e44ae426082",
+  "hex",
+);
+const objPath = `test-${Date.now()}.png`;
+const put = (c, upsert) =>
+  c.storage
+    .from("brand")
+    .upload(objPath, png, { contentType: "image/png", upsert });
+check("anonymous cannot upload the logo", !!(await put(anonC, false)).error);
+check("member cannot upload the logo", !!(await put(other.c, false)).error);
+const admUp = await put(ad.c, false);
+check("admin can upload the logo", !admUp.error, admUp.error?.message ?? "");
+check(
+  "member cannot replace the admin's logo",
+  !!(await put(other.c, true)).error,
+);
+check(
+  "anonymous cannot replace the logo",
+  !!(await put(anonC, true)).error,
+);
+const pubRead = await anonC.storage.from("brand").download(objPath);
+check(
+  "anyone can read the logo",
+  !pubRead.error && pubRead.data?.size === png.length,
+);
+const memDel = await other.c.storage.from("brand").remove([objPath]);
+check(
+  "member cannot delete the logo",
+  !!memDel.error || (memDel.data ?? []).length === 0,
+);
+const anonDel = await anonC.storage.from("brand").remove([objPath]);
+check(
+  "anonymous cannot delete the logo",
+  !!anonDel.error || (anonDel.data ?? []).length === 0,
+);
+check(
+  "logo still in place after those attempts",
+  !(await anonC.storage.from("brand").download(objPath)).error,
+);
+const admRow = await ad.c
+  .from("branding")
+  .update({ logo_url: "test-logo-url" })
+  .eq("id", 1)
+  .select();
+check(
+  "admin can update the brand row",
+  !admRow.error && (admRow.data ?? []).length === 1,
+);
+const admDelObj = await ad.c.storage.from("brand").remove([objPath]);
+check(
+  "admin can delete the logo",
+  !admDelObj.error && (admDelObj.data ?? []).length === 1,
+);
+check(
+  "even an admin cannot delete the brand row",
+  blocked(await ad.c.from("branding").delete().eq("id", 1).select()),
+);
+const restore = await ad.c
+  .from("branding")
+  .update({ logo_url: beforeBrand.logo_url, og_url: beforeBrand.og_url })
+  .eq("id", 1)
+  .select();
+check(
+  "brand row restored to its original values",
+  !restore.error &&
+    JSON.stringify(
+      (
+        await mk()
+          .from("branding")
+          .select("logo_url, og_url")
+          .eq("id", 1)
+          .single()
+      ).data,
+    ) === JSON.stringify(beforeBrand),
+);
 await ad.c.from("classes").delete().like("title", "TEST %");
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 process.exit(fails ? 1 : 0);
