@@ -1,7 +1,8 @@
 // RLS and booking tests for a connected Supabase project (public key only).
 // Needs "Confirm email" switched off while it runs.
-//   SUPABASE_URL=... SUPABASE_ANON=... node tests/rls-test.mjs setup   -> creates 4 test users (a, b, c, adm)
-//   run in the SQL editor:  update public.profiles set role='admin' where email like 'adm-%@forge-test.invalid';
+//   SUPABASE_URL=... SUPABASE_ANON=... node tests/rls-test.mjs setup   -> creates 5 test users (a, b, c, adm, np) and prints each user id
+//   run in the SQL editor with the adm user id printed above (never an email string):
+//     update public.profiles set role='admin' where id='<adm user id>';
 //   SUPABASE_URL=... SUPABASE_ANON=... node tests/rls-test.mjs run     -> runs the checks
 //   run in the SQL editor:  delete from auth.users where email like '%@forge-test.invalid';
 import { createClient } from "@supabase/supabase-js";
@@ -13,8 +14,8 @@ const mode = process.argv[2];
 
 if (mode === "setup") {
   for (const t of tags) {
-    const { error } = await mk().auth.signUp({ ...cred(t), options: { data: { full_name: `Test ${t}` } } });
-    console.log(t, error ? error.message : "created");
+    const { error, data } = await mk().auth.signUp({ ...cred(t), options: { data: { full_name: `Test ${t}` } } });
+    console.log(t, error ? error.message : `created ${data.user?.id ?? ""}`);
   }
   process.exit(0);
 }
@@ -64,6 +65,16 @@ check("member cannot delete a class", ((await other.c.from("classes").delete().e
 check("member cannot toggle check-in", !!(await other.c.rpc("toggle_checkin", { p_booking: bookingId })).error);
 await other.c.from("profiles").update({ role: "admin" }).eq("id", other.id);
 check("member cannot make themselves admin", (await other.c.from("profiles").select("role").eq("id", other.id).single()).data.role === "member");
+// role, email and plan are closed to clients at the column level, so these cannot even be attempted
+const beforeCols = (await other.c.from("profiles").select("email, plan_id").eq("id", other.id).single()).data;
+await other.c.from("profiles").update({ email: "admin@forge.demo" }).eq("id", other.id);
+await other.c.from("profiles").update({ plan_id: "unlimited" }).eq("id", other.id);
+const afterCols = (await other.c.from("profiles").select("email, plan_id").eq("id", other.id).single()).data;
+check("member cannot change their own email or plan directly", afterCols.email === beforeCols.email && afterCols.plan_id === beforeCols.plan_id, `(${beforeCols.email}/${beforeCols.plan_id} -> ${afterCols.email}/${afterCols.plan_id})`);
+const nameBefore = (await other.c.from("profiles").select("full_name").eq("id", other.id).single()).data.full_name;
+await other.c.from("profiles").update({ full_name: nameBefore + " X" }).eq("id", other.id);
+const nameAfter = (await other.c.from("profiles").select("full_name").eq("id", other.id).single()).data.full_name;
+check("member can still change their own name", nameAfter === nameBefore + " X", `(${nameBefore} -> ${nameAfter})`);
 const anonC = mk();
 check("anonymous cannot read bookings or profiles", ((await anonC.from("bookings").select("*")).data ?? []).length === 0 && ((await anonC.from("profiles").select("*")).data ?? []).length === 0);
 check("anonymous cannot book", !!(await anonC.rpc("book_class", { p_class: cls.id })).error);

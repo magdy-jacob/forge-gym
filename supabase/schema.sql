@@ -130,5 +130,13 @@ end $$;
 revoke all on function public.book_class, public.cancel_booking, public.set_my_plan, public.toggle_checkin from public, anon;
 grant execute on function public.book_class, public.cancel_booking, public.set_my_plan, public.toggle_checkin to authenticated;
 
--- Make yourself admin after signing up (replace the email):
--- update public.profiles set role = 'admin' where email = 'you@example.com';
+-- Privilege boundary: no client can write role, email or plan_id. Only full_name is
+-- writable from the app; everything else moves through the functions above or the SQL editor.
+revoke insert, update, delete on public.profiles from anon, authenticated;
+grant update (full_name) on public.profiles to authenticated;
+
+-- Admin is granted by auth user id, never by an email string: an email typed at sign-up is an
+-- unconfirmed claim, and anyone can register a lookalike address. The id is the identity.
+--   Dashboard -> Authentication -> Users -> copy the user's "User UID"
+--   update public.profiles set role = 'admin' where id = '<user-uid>';
+-- Take it back the same way:  ... set role = 'member' where id = '<user-uid>';
