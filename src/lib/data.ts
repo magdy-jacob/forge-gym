@@ -9,7 +9,9 @@ const impl: Promise<Api> = process.env.NEXT_PUBLIC_SUPABASE_URL
   : (import("./demo").then((m) => m.demo) as unknown as Promise<Api>);
 
 export const api = new Proxy({} as Api, {
-  get: (_t, name: string) => async (...args: unknown[]) =>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ((await impl) as any)[name](...args),
+  get:
+    (_t, name: string) =>
+    async (...args: unknown[]) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ((await impl) as any)[name](...args),
 });
